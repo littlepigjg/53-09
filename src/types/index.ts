@@ -8,4 +8,11 @@ export type {
   ParsedDocument,
   Annotation,
   ReviewSummary,
+  CollabEventType,
+  CollabUser,
+  CollabOperation,
+  CollabConflict,
+  WsMessage,
+  RoomState,
+  CursorPosition,
 } from '../../shared/types';

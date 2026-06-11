@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createServer } from 'node:http';
 import documentsRouter from './routes/documents.js';
 import shareRouter from './routes/share.js';
 import annotationsRouter from './routes/annotations.js';
@@ -9,6 +10,7 @@ import reviewRouter from './routes/review.js';
 import exportRouter from './routes/export.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { FileStorageService } from './services/FileStorageService.js';
+import { startWsServer } from './wsServer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '..', 'dist');
@@ -38,6 +40,11 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3002;
 
-app.listen(PORT, () => {
+const httpServer = createServer(app);
+
+startWsServer(httpServer);
+
+httpServer.listen(PORT, () => {
   console.log(`Server listening on http://localhost:${PORT}`);
+  console.log(`WebSocket server listening on ws://localhost:${PORT}/ws/collab`);
 });

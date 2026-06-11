@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { FileText, AlertCircle, ArrowLeft } from 'lucide-react';
-import { shareApi, annotationsApi } from '../utils/api';
+import { shareApi } from '../utils/api';
 import { useReviewStore } from '../store/reviewStore';
-import type { DocumentMeta, ParsedDocument, Annotation } from '../types';
+import { useCollaborationStore } from '../store/collaborationStore';
 import { DocumentReader } from '../components/DocumentReader';
 import { ReviewPanel } from '../components/ReviewPanel';
+import { CollaboratorAvatars } from '../components/CollaboratorAvatars';
+import { ConflictResolutionDialog } from '../components/ConflictResolutionDialog';
+import { CursorOverlay } from '../components/CursorOverlay';
 
 export function ReviewPage() {
   const { token } = useParams<{ token: string }>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const paragraphElementsRef = useRef<Map<string, HTMLElement | null>>(new Map());
 
   const setDocument = useReviewStore((s) => s.setDocument);
   const setParsed = useReviewStore((s) => s.setParsed);
@@ -18,6 +22,17 @@ export function ReviewPage() {
   const document = useReviewStore((s) => s.document);
   const parsed = useReviewStore((s) => s.parsed);
   const annotations = useReviewStore((s) => s.annotations);
+  const reviewerName = useReviewStore((s) => s.reviewerName);
+  const reviewerEmail = useReviewStore((s) => s.reviewerEmail);
+
+  const connected = useCollaborationStore((s) => s.connected);
+  const collaborators = useCollaborationStore((s) => s.collaborators);
+  const cursors = useCollaborationStore((s) => s.cursors);
+  const pendingConflicts = useCollaborationStore((s) => s.pendingConflicts);
+  const initCollaboration = useCollaborationStore((s) => s.initCollaboration);
+  const destroyCollaboration = useCollaborationStore((s) => s.destroyCollaboration);
+  const sendCursorMove = useCollaborationStore((s) => s.sendCursorMove);
+  const resolveConflict = useCollaborationStore((s) => s.resolveConflict);
 
   useEffect(() => {
     if (!token) return;
@@ -41,6 +56,30 @@ export function ReviewPage() {
       alive = false;
     };
   }, [token, setDocument, setParsed, setAnnotations]);
+
+  useEffect(() => {
+    if (document && reviewerName) {
+      initCollaboration(document.id, reviewerName, reviewerEmail || undefined);
+    }
+    return () => {
+      destroyCollaboration();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [document?.id, reviewerName]);
+
+  const handleParagraphClick = useCallback(
+    (p: { id: string }) => {
+      sendCursorMove(p.id, 0);
+    },
+    [sendCursorMove]
+  );
+
+  const dismissConflict = useCallback((conflictId: string) => {
+    const conflicts = useCollaborationStore.getState().pendingConflicts;
+    useCollaborationStore.setState({
+      pendingConflicts: conflicts.filter((c) => c.id !== conflictId),
+    });
+  }, []);
 
   if (loading) {
     return (
@@ -82,22 +121,32 @@ export function ReviewPage() {
             <p className="text-xs text-slate-500">审阅模式 · 点击段落添加批注</p>
           </div>
         </div>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
-        >
-          <ArrowLeft size={14} /> 返回
-        </Link>
+        <div className="flex items-center gap-4">
+          <CollaboratorAvatars collaborators={collaborators} connected={connected} />
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
+          >
+            <ArrowLeft size={14} /> 返回
+          </Link>
+        </div>
       </header>
 
       <div className="flex flex-1 min-h-0">
-        <main className="flex-1 overflow-y-auto bg-[#fafafa]">
-          <DocumentReader paragraphs={parsed.paragraphs} annotations={annotations} />
+        <main className="relative flex-1 overflow-y-auto bg-[#fafafa]">
+          <DocumentReader paragraphs={parsed.paragraphs} annotations={annotations} onParagraphClick={handleParagraphClick} />
+          <CursorOverlay cursors={cursors} paragraphElements={paragraphElementsRef.current} />
         </main>
         <div className="w-[380px] shrink-0">
           <ReviewPanel paragraphs={parsed.paragraphs} annotations={annotations} />
         </div>
       </div>
+
+      <ConflictResolutionDialog
+        conflicts={pendingConflicts}
+        onResolve={resolveConflict}
+        onDismiss={dismissConflict}
+      />
     </div>
   );
 }

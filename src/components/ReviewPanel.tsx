@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { MessageSquare, Wand2, User, Mail, Send, X } from 'lucide-react';
+import { MessageSquare, Wand2, User, Mail, Send } from 'lucide-react';
 import type { Annotation, Paragraph, AnnotationType } from '../types';
 import { AnnotationCard } from './AnnotationCard';
 import { useReviewStore } from '../store/reviewStore';
+import { useCollaborationStore } from '../store/collaborationStore';
 import { annotationsApi } from '../utils/api';
 
 interface ReviewPanelProps {
@@ -17,6 +18,7 @@ export function ReviewPanel({ paragraphs, annotations }: ReviewPanelProps) {
   const setReviewerName = useReviewStore((s) => s.setReviewerName);
   const setReviewerEmail = useReviewStore((s) => s.setReviewerEmail);
   const addAnnotation = useReviewStore((s) => s.addAnnotation);
+  const sendAnnotationAdd = useCollaborationStore((s) => s.sendAnnotationAdd);
 
   const selectedParagraph = useMemo(
     () => paragraphs.find((p) => p.id === selectedId) || null,
@@ -63,6 +65,7 @@ export function ReviewPanel({ paragraphs, annotations }: ReviewPanelProps) {
         originalText: originalText.trim() || undefined,
       });
       addAnnotation(ann);
+      sendAnnotationAdd(ann);
       setContent('');
       setSuggestedText('');
       setOriginalText('');

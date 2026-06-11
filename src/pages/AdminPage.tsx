@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   FileText,
@@ -25,6 +25,9 @@ import type {
 import { SummaryStats } from '../components/SummaryStats';
 import { AnnotationCard } from '../components/AnnotationCard';
 import { DocumentReader } from '../components/DocumentReader';
+import { CollaboratorAvatars } from '../components/CollaboratorAvatars';
+import { ConflictResolutionDialog } from '../components/ConflictResolutionDialog';
+import { useCollaborationStore } from '../store/collaborationStore';
 
 type FilterStatus = 'all' | AnnotationStatus;
 type FilterType = 'all' | AnnotationType;
@@ -42,6 +45,30 @@ export function AdminPage() {
   const [reviewerFilter, setReviewerFilter] = useState<string>('all');
   const [selectedParagraphId, setSelectedParagraphId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const connected = useCollaborationStore((s) => s.connected);
+  const collaborators = useCollaborationStore((s) => s.collaborators);
+  const pendingConflicts = useCollaborationStore((s) => s.pendingConflicts);
+  const initCollaboration = useCollaborationStore((s) => s.initCollaboration);
+  const destroyCollaboration = useCollaborationStore((s) => s.destroyCollaboration);
+  const resolveConflict = useCollaborationStore((s) => s.resolveConflict);
+
+  useEffect(() => {
+    if (docId) {
+      initCollaboration(docId, `管理员_${docId.slice(0, 4)}`);
+    }
+    return () => {
+      destroyCollaboration();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId]);
+
+  const dismissConflict = useCallback((conflictId: string) => {
+    const conflicts = useCollaborationStore.getState().pendingConflicts;
+    useCollaborationStore.setState({
+      pendingConflicts: conflicts.filter((c) => c.id !== conflictId),
+    });
+  }, []);
 
   const loadAll = async () => {
     if (!docId) return;
@@ -71,6 +98,7 @@ export function AdminPage() {
 
   useEffect(() => {
     loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
 
   const filtered = useMemo(() => {
@@ -181,6 +209,7 @@ export function AdminPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <CollaboratorAvatars collaborators={collaborators} connected={connected} />
             <button
               onClick={handleCopyShare}
               className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
@@ -317,6 +346,12 @@ export function AdminPage() {
           </div>
         </div>
       </main>
+
+      <ConflictResolutionDialog
+        conflicts={pendingConflicts}
+        onResolve={resolveConflict}
+        onDismiss={dismissConflict}
+      />
     </div>
   );
 }
